@@ -72,7 +72,12 @@ function submitCheckoutOrder(){
 }
 window.addEventListener('message',function(event){
  if(!event.data||event.data.type!=='PETIT_AMOR_CHECKOUT_RESULT')return;
- if(!document.getElementById('checkout-result-frame')||event.source!==document.getElementById('checkout-result-frame').contentWindow)return;
+ // Apps Script puede entregar el postMessage desde un marco interno de Google;
+ // validamos el origen permitido y el identificador único de esta solicitud.
+ let messageHost='';
+ try{messageHost=new URL(event.origin).hostname.toLowerCase();}catch(e){return;}
+ const trustedGoogleOrigin=messageHost==='script.google.com'||messageHost.endsWith('.google.com')||messageHost.endsWith('.googleusercontent.com');
+ if(!trustedGoogleOrigin||event.data.requestKey!==checkoutRequestKey)return;
  const result=event.data.data||{};checkoutSubmitting=false;$('submit').disabled=false;$('submit').textContent='Continuar con mi pedido';
  if(!result.ok){turnstileResponseToken='';if(window.turnstile)window.turnstile.reset();showCheckoutResult(result.message||'No fue posible registrar el pedido. Revisa los datos e inténtalo nuevamente.',true);return;}
  try{sessionStorage.removeItem('petitAmorCheckoutRequestKey');}catch(e){}
