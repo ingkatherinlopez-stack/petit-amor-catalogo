@@ -63,7 +63,7 @@ function submitCheckoutOrder(){
  const items=cart.map(it=>({id:String(it.id||''),size:String(it.size||''),qty:Number(it.qty)||0}));
  if(items.some(it=>!it.id||!it.size||!Number.isInteger(it.qty)||it.qty<1)){alert('Hay una prenda del carrito con datos incompletos. Regresa al catálogo y vuelve a agregarla.');return;}
  const paymentMethod=document.querySelector('input[name="payment"]:checked')?.value||'';
- const payload={action:'createCheckoutOrder',idempotencyKey:checkoutRequestKey,customer:$('name').value.trim(),phone:$('phone').value.trim(),department:$('department').value.trim(),municipality:$('city').value.trim(),address:$('address').value.trim(),neighborhood:$('neighborhood').value.trim(),deliveryNotes:$('extra').value.trim(),paymentMethod:paymentMethod,items:items,turnstileToken:turnstileResponseToken,website:$('website').value};
+ const payload={action:'createCheckoutOrder',idempotencyKey:checkoutRequestKey,customer:$('name').value.trim(),phone:$('phone').value.trim(),email:$('email').value.trim(),department:$('department').value.trim(),municipality:$('city').value.trim(),address:$('address').value.trim(),neighborhood:$('neighborhood').value.trim(),deliveryNotes:$('extra').value.trim(),paymentMethod:paymentMethod,items:items,turnstileToken:turnstileResponseToken,website:$('website').value};
  const button=$('submit');button.disabled=true;button.textContent='Registrando pedido…';checkoutSubmitting=true;
  let frame=document.getElementById('checkout-result-frame');if(!frame){frame=document.createElement('iframe');frame.name='checkoutResultFrame';frame.id='checkout-result-frame';frame.style.display='none';document.body.appendChild(frame);}
  let form=document.getElementById('checkout-submit-form');if(form)form.remove();form=document.createElement('form');form.id='checkout-submit-form';form.method='POST';form.action=CHECKOUT_ENDPOINT;form.target='checkoutResultFrame';form.style.display='none';
@@ -83,7 +83,8 @@ window.addEventListener('message',function(event){
  try{sessionStorage.removeItem('petitAmorCheckoutRequestKey');}catch(e){}
  $('submit').disabled=true;$('submit').textContent='Pedido registrado';
  const shipping=result.shippingNeedsQuote?'El envío está pendiente de cotización.':'Aplica el beneficio de envío gratis; falta coordinar el despacho.';
- showCheckoutResult('¡Gracias! Tu pedido '+result.orderNo+' quedó registrado con estado Pendiente. '+shipping+' Total de prendas: '+money(result.subtotal)+'. Petit Amor se comunicará contigo para confirmar el envío y el pago.',false);
+ const totalMessage=result.shippingNeedsQuote?'Subtotal de prendas: '+money(result.subtotal)+'. El transporte aún no está incluido; te confirmaremos su valor antes del pago.':'Total del pedido: '+money(result.totalBeforeShippingQuote||result.subtotal)+'.';
+ showCheckoutResult('¡Gracias! Tu pedido '+result.orderNo+' quedó registrado con estado Pendiente. '+shipping+' '+totalMessage+' Petit Amor se comunicará contigo para confirmar el pago y despacho.',false);
  try{localStorage.removeItem(CART_KEY);}catch(e){}
 });
 $('submit').addEventListener('click',submitCheckoutOrder);
