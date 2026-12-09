@@ -131,10 +131,10 @@ window.addEventListener('message',function(event){
  try{if(origin!=='null')messageHost=new URL(origin).hostname.toLowerCase();}catch(e){return;}
  const trustedGoogleOrigin=origin==='null'||messageHost==='script.google.com'||messageHost.endsWith('.google.com')||messageHost.endsWith('.googleusercontent.com');
  if(!trustedGoogleOrigin||event.data.requestKey!==checkoutRequestKey)return;
- const result=event.data.data||{};checkoutSubmitting=false;$('finalize').disabled=false;$('finalize').textContent='Finalizar compra';
+ const result=event.data.data||{};checkoutSubmitting=false;const submitButton=$('submit');if(submitButton){submitButton.disabled=false;submitButton.textContent='Confirmar y registrar pedido';}
  if(!result.ok){turnstileResponseToken='';if(window.turnstile)window.turnstile.reset();showCheckoutResult(result.message||'No fue posible registrar el pedido. Revisa los datos e inténtalo nuevamente.',true);return;}
  try{sessionStorage.removeItem('petitAmorCheckoutRequestKey');}catch(e){}
- $('finalize').disabled=true;$('finalize').textContent='Pedido registrado';
+ if(submitButton){submitButton.disabled=true;submitButton.textContent='Pedido registrado';}
  const shipping=result.shippingNeedsQuote?'El envío está pendiente de cotización.':'Aplica el beneficio de envío gratis; falta coordinar el despacho.';
  const totalMessage=result.shippingNeedsQuote?'Subtotal de prendas: '+money(result.subtotal)+'. El transporte aún no está incluido; te confirmaremos su valor antes del pago.':'Total del pedido: '+money(result.totalBeforeShippingQuote||result.subtotal)+'.';
  showCheckoutResult('¡Gracias! Tu pedido '+result.orderNo+' quedó registrado con estado Pendiente. '+shipping+' '+totalMessage+' Petit Amor se comunicará contigo para confirmar el pago y despacho.',false);
