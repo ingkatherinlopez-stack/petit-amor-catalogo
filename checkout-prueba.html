@@ -123,11 +123,13 @@ function submitCheckoutOrder(){
 }
 window.addEventListener('message',function(event){
  if(!event.data||event.data.type!=='PETIT_AMOR_CHECKOUT_RESULT')return;
- // Apps Script puede entregar el postMessage desde un marco interno de Google;
- // validamos el origen permitido y el identificador único de esta solicitud.
+ // Apps Script puede responder desde un iframe con origen opaco ("null")
+ // por el aislamiento de HtmlService. En ese caso el requestKey aleatorio
+ // vincula la respuesta con el envío actual y evita aceptar mensajes ajenos.
+ const origin=String(event.origin||'');
  let messageHost='';
- try{messageHost=new URL(event.origin).hostname.toLowerCase();}catch(e){return;}
- const trustedGoogleOrigin=messageHost==='script.google.com'||messageHost.endsWith('.google.com')||messageHost.endsWith('.googleusercontent.com');
+ try{if(origin!=='null')messageHost=new URL(origin).hostname.toLowerCase();}catch(e){return;}
+ const trustedGoogleOrigin=origin==='null'||messageHost==='script.google.com'||messageHost.endsWith('.google.com')||messageHost.endsWith('.googleusercontent.com');
  if(!trustedGoogleOrigin||event.data.requestKey!==checkoutRequestKey)return;
  const result=event.data.data||{};checkoutSubmitting=false;$('finalize').disabled=false;$('finalize').textContent='Finalizar compra';
  if(!result.ok){turnstileResponseToken='';if(window.turnstile)window.turnstile.reset();showCheckoutResult(result.message||'No fue posible registrar el pedido. Revisa los datos e inténtalo nuevamente.',true);return;}
