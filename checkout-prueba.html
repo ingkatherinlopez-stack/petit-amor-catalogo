@@ -136,7 +136,7 @@ function validatePostalPrefixHint(){
 function scheduleAutoShippingQuote(){
   if(shippingQuoteTimer){clearTimeout(shippingQuoteTimer);shippingQuoteTimer=null;}
   if(!cart.length||getSubtotal()>=FREE_SHIPPING||!inventoryReady)return;
-  if(!$('department').value.trim()||!$('city').value.trim()||!/^\d{6}$/.test($('postalCode').value.trim())||!postalPrefixMatches())return;
+  if(!$('department').value.trim()||!$('city').value.trim()||!/^\d{6}$/.test($('postalCode').value.trim()))return;
   shippingQuoteTimer=setTimeout(function(){shippingQuoteTimer=null;requestShippingQuote();},500);
 }
 function requestShippingQuote(){
@@ -159,8 +159,9 @@ function requestShippingQuote(){
 }
 $('department').addEventListener('change',function(){updateCities();invalidateShippingQuote();});
 $('city').addEventListener('change',invalidateShippingQuote);
-$('postalCode').addEventListener('input',function(){invalidateShippingQuote();});
+$('postalCode').addEventListener('input',function(){validatePostalPrefixHint();invalidateShippingQuote();});
 $('postalCode').addEventListener('change',function(){validatePostalPrefixHint();invalidateShippingQuote();});
+$('postalCode').addEventListener('blur',function(){validatePostalPrefixHint();scheduleAutoShippingQuote();});
 
 function submitCheckoutOrder(){
  if(checkoutSubmitting)return;
