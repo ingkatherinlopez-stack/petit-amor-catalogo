@@ -39,8 +39,8 @@ function clearPostalOptions(message){
   $('postal-hint').textContent=message||'Selecciona tu municipio para consultar los códigos postales disponibles.';
 }
 function postalNeighborhoodText(row){
-  const b=String(row.barrios_contenidos_en_el_codigo_postal||'').trim();
-  const v=String(row.veredas_contenidas_en_el_codigo_postal||'').trim();
+  const b=String(row.barrios_contenidos_en_el||'').trim();
+  const v=String(row.veredas_contenidas_en_el||'').trim();
   return [b,v].filter(x=>x&&normalizeText(x)!=='sin informacion de barrios'&&normalizeText(x)!=='sin informacion de veredas').join(' · ');
 }
 function renderPostalOptions(){
@@ -76,8 +76,8 @@ async function loadPostalCodes(){
   clearPostalOptions('Consultando códigos postales oficiales para el municipio…');
   if(!department||!municipality) return;
   try{
-    const where="upper(nombre_departamento)='"+normalizeText(department).toUpperCase().replace(/'/g,"''")+"' AND upper(nombre_municipio)='"+normalizeText(municipality).toUpperCase().replace(/'/g,"''")+"'";
-    const params=new URLSearchParams({$select:'codigo_postal,barrios_contenidos_en_el_codigo_postal,veredas_contenidas_en_el_codigo_postal,tipo',$where:where,$limit:'100'});
+    const where="nombre_departamento='"+department.replace(/'/g,"''")+"' AND nombre_municipio='"+municipality.replace(/'/g,"''")+"'";
+    const params=new URLSearchParams({$select:'codigo_postal,barrios_contenidos_en_el,veredas_contenidas_en_el,tipo',$where:where,$limit:'100'});
     const response=await fetch(POSTAL_CODES_URL+'?'+params.toString(),{cache:'no-store'});
     if(!response.ok) throw new Error('No fue posible consultar el servicio postal');
     const data=await response.json();
