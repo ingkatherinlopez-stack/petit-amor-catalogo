@@ -25,39 +25,32 @@ let inventoryReady = false;
 let inventoryFailed = false;
 let inventoryRows = [];
 function normalizeSize(value){return String(value==null?'':value).trim().toLowerCase().replace(/\s+/g,' ')}
+function normalizeColor(value){return String(value==null?'':value).trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ')}
 function stockRowsFor(product){return inventoryRows.filter(row=>String(row.Referencia||'').trim().toUpperCase()===String(product.id).trim().toUpperCase())}
+function rowsForColor(product,color){return stockRowsFor(product).filter(row=>normalizeColor(row.Color)===normalizeColor(color))}
 function applyInventory(data){
   if(!data || data.ok!==true || !Array.isArray(data.inventory)) throw new Error('Respuesta de inventario inválida');
   inventoryRows=data.inventory;
   products.forEach(p=>{
-    const rows=stockRowsFor(p);
-    p.stockBySize={};
-    rows.forEach(row=>{p.stockBySize[normalizeSize(row.Talla)]=Math.max(0,Number(row.Existencia)||0)});
-    const catalogStatus=String(p.catalogStatus||'').trim().toLowerCase();
-    const rowStatuses=rows.map(row=>String(row.Estado||'').trim().toLowerCase());
-    // Las referencias retiradas o agotadas en el catálogo se ocultan incluso
-    // cuando todavía no tienen una fila correspondiente en Inventario.
-    const isRetired=rowStatuses.includes('retirado') || catalogStatus==='retirado';
-    if(isRetired){
-      p.availableSizes=[];
-      p.totalStock=0;
-      p.status='Retirado';
-    } else if(rows.length){
+    const rows=stockRowsFor(p);p.stockBySize={};p.stockByVariant={};
+    rows.forEach(row=>{const ck=normalizeColor(row.Color),sk=normalizeSize(row.Talla);if(!p.stockByVariant[ck])p.stockByVariant[ck]={};p.stockByVariant[ck][sk]=(p.stockByVariant[ck][sk]||0)+Math.max(0,Number(row.Existencia)||0);});
+    const colored=rows.some(row=>normalizeColor(row.Color)!=='');
+    if(colored){
+      p.availableColors=[...new Set(rows.filter(row=>normalizeColor(row.Color)&&Number(row.Existencia)>0).map(row=>String(row.Color).trim()))];
+      p.availableSizes=[];p.totalStock=rows.reduce((sum,row)=>sum+Math.max(0,Number(row.Existencia)||0),0);
+      p.status=p.totalStock>0?'Disponible':'Agotado';
+    }else{
+      rows.forEach(row=>{p.stockBySize[normalizeSize(row.Talla)]=(p.stockBySize[normalizeSize(row.Talla)]||0)+Math.max(0,Number(row.Existencia)||0)});
       p.availableSizes=p.sizes.filter(size=>(p.stockBySize[normalizeSize(size)]||0)>0);
       p.totalStock=p.availableSizes.reduce((sum,size)=>sum+(p.stockBySize[normalizeSize(size)]||0),0);
       p.status=p.availableSizes.length>0?'Disponible':'Agotado';
-    } else if(catalogStatus==='agotado'){
-      // Conserva el estado Agotado del products.json si no hay filas de stock.
-      p.availableSizes=[]; p.totalStock=0; p.status='Agotado';
-    } else {
-      // Sin registro de inventario no se debe ofrecer la prenda como disponible.
-      p.availableSizes=[]; p.totalStock=0; p.status='No verificado';
     }
+    const catalogStatus=String(p.catalogStatus||'').trim().toLowerCase();
+    if(rows.map(row=>String(row.Estado||'').trim().toLowerCase()).includes('retirado')||catalogStatus==='retirado'){p.availableSizes=[];p.availableColors=[];p.totalStock=0;p.status='Retirado';}
+    else if(!rows.length&&catalogStatus==='agotado'){p.availableSizes=[];p.availableColors=[];p.totalStock=0;p.status='Agotado';}
+    else if(!rows.length){p.availableSizes=[];p.availableColors=[];p.totalStock=0;p.status='No verificado';}
   });
-  inventoryReady=true; inventoryFailed=false;
-  const label=document.getElementById('inventory-status');
-  if(label) label.textContent='Existencias actualizadas desde el inventario.';
-  render();
+  inventoryReady=true;inventoryFailed=false;const label=document.getElementById('inventory-status');if(label)label.textContent='Existencias actualizadas desde el inventario.';render();
 }
 function failInventory(){
   inventoryReady=false; inventoryFailed=true;
@@ -100,16 +93,25 @@ function loadProducts(){
     .catch(error=>{products=[];const label=document.getElementById('inventory-status');if(label)label.textContent='No pudimos cargar la colección. Actualiza la página o inténtalo más tarde.';render();});
 }
 function isSoldOut(p){return p.status==='Agotado'}
-function render(){const q=document.getElementById('search').value.toLowerCase(),c=document.getElementById('category').value,g=document.getElementById('gender').value;const list=products.filter(p=>{const status=String(p.status||'').trim().toLowerCase();if(['retirado','agotado'].includes(status))return false;if(inventoryReady&&(!Array.isArray(p.availableSizes)||p.availableSizes.length===0))return false;return (!q||(p.name+' '+p.id+' '+p.brand+' '+p.gender).toLowerCase().includes(q))&&(!c||p.category===c)&&(!g||p.gender===g)});document.getElementById('grid').innerHTML=list.length?list.map(p=>{const sold=isSoldOut(p),verified=p.status==='Disponible';const sizes=inventoryReady?(p.availableSizes||[]):p.sizes;return `<article class="card ${sold?'sold-out':''}"><div class="photo"><img src="${p.image}" alt="${p.name}" loading="lazy"></div><div class="cat">${p.category} · ${p.brand}</div><div class="reference">REF. ${p.id}</div><h3>${p.name}</h3><p>${p.description}</p><div class="sizes">Público: ${p.gender}</div><div class="price">${money(p.price)}</div><div class="sizes">Tallas: ${sizes.length?sizes.join(', '):(sold?'Sin existencias':'Por verificar')}</div>${sold?'<div class="soldout-badge">Agotado</div>':verified?`<div class="card-actions"><button class="small-btn primary" onclick="openProduct('${p.id}')">Ver producto</button><button class="small-btn" onclick="order('${p.id}')">Consultar</button></div>`:'<div class="soldout-note">Disponibilidad por verificar</div>'}</article>`}).join(''):'<div class="empty">No encontramos productos con esa búsqueda. ♡</div>'}
-function openProduct(id){const p=products.find(x=>x.id===id);if(!p||p.status!=='Disponible'){alert('No podemos confirmar existencias para esta prenda.');return;}const sizes=p.availableSizes||[];let actions='<label for="size">Selecciona una talla</label><select id="size" onchange="updateQtyLimit(\''+p.id+'\')">'+sizes.map(function(v){return '<option value="'+v+'">'+v+' · '+p.stockBySize[normalizeSize(v)]+' disponible(s)</option>';}).join('')+'</select><label for="qty">Cantidad</label><input id="qty" type="number" min="1" max="'+(p.stockBySize[normalizeSize(sizes[0])]||1)+'" value="1"><div class="modal-actions"><button class="btn" onclick="order(\''+p.id+'\',true)">Pedir por WhatsApp</button></div>';document.getElementById('detail').innerHTML='<img src="'+p.image+'" alt="'+p.name+'"><div class="cat">'+p.category+' · '+p.brand+'</div><h2>'+p.name+'</h2><p>'+p.description+'</p><p><b>Precio:</b> '+money(p.price)+'<br><b>Tallas disponibles:</b> '+sizes.join(', ')+'<br><b>Referencia:</b> '+p.id+'<br><b>Público:</b> '+p.gender+'</p>'+actions;document.getElementById('modal').classList.add('open')}
-function updateQtyLimit(id){const p=products.find(x=>x.id===id);const size=document.getElementById('size').value;const max=p.stockBySize[normalizeSize(size)]||1;const qty=document.getElementById('qty');qty.max=max;if(Number(qty.value)>max)qty.value=max}
+function render(){const q=document.getElementById('search').value.toLowerCase(),c=document.getElementById('category').value,g=document.getElementById('gender').value;const list=products.filter(p=>{const status=String(p.status||'').trim().toLowerCase();if(['retirado','agotado'].includes(status))return false;if(inventoryReady&&!(p.totalStock>0))return false;return (!q||(p.name+' '+p.id+' '+p.brand+' '+p.gender).toLowerCase().includes(q))&&(!c||p.category===c)&&(!g||p.gender===g)});document.getElementById('grid').innerHTML=list.length?list.map(p=>{const verified=p.status==='Disponible';const sizes=inventoryReady?(p.availableSizes||[]):p.sizes;return `<article class="card"><div class="photo"><img src="${p.image}" alt="${p.name}" loading="lazy"></div><div class="cat">${p.category} · ${p.brand}</div><div class="reference">REF. ${p.id}</div><h3>${p.name}</h3><p>${p.description}</p><div class="sizes">Público: ${p.gender}</div><div class="price">${money(p.price)}</div><div class="sizes">${p.availableColors&&p.availableColors.length?'Colores: '+p.availableColors.join(', '):'Tallas: '+(sizes.length?sizes.join(', '):'Por verificar')}</div>${verified?`<div class="card-actions"><button class="small-btn primary" onclick="openProduct('${p.id}')">Ver producto</button><button class="small-btn" onclick="order('${p.id}')">Consultar</button></div>`:'<div class="soldout-note">Disponibilidad por verificar</div>'}</article>`}).join(''):'<div class="empty">No encontramos productos con esa búsqueda. ♡</div>'}
+function openProduct(id){
+ const p=products.find(x=>x.id===id);if(!p||p.status!=='Disponible'){alert('No podemos confirmar existencias para esta prenda.');return;}
+ const hasColors=Array.isArray(p.availableColors)&&p.availableColors.length>0;
+ const firstColor=hasColors?p.availableColors[0]:'';
+ const stockMap=hasColors?(p.stockByVariant[normalizeColor(firstColor)]||{}):p.stockBySize;
+ const sizes=Object.keys(stockMap).filter(k=>stockMap[k]>0);
+ const colorSelect=hasColors?`<label for="color">Selecciona un color</label><select id="color" onchange="updateColorSizes('${p.id}')">${p.availableColors.map(c=>`<option value="${c}">${c}</option>`).join('')}</select>`:'';
+ const sizeOptions=sizes.map(v=>`<option value="${v}">${v} · ${stockMap[normalizeSize(v)]} disponible(s)</option>`).join('');
+ const max=stockMap[normalizeSize(sizes[0])]||1;
+ const actions=`${colorSelect}<label for="size">Selecciona una talla</label><select id="size" onchange="updateQtyLimit('${p.id}')">${sizeOptions}</select><label for="qty">Cantidad</label><input id="qty" type="number" min="1" max="${max}" value="1"><div class="modal-actions"><button class="btn" onclick="order('${p.id}',true)">Pedir por WhatsApp</button></div>`;
+ const colorInfo=hasColors&&Array.isArray(p.colors)?p.colors.find(c=>normalizeColor(c.name)===normalizeColor(firstColor)):null;
+ document.getElementById('detail').innerHTML=`<img src="${colorInfo&&colorInfo.image?colorInfo.image:p.image}" alt="${p.name}"><div class="cat">${p.category} · ${p.brand}</div><h2>${p.name}</h2><p>${p.description}</p><p><b>Precio:</b> ${money(p.price)}<br><b>Referencia:</b> ${p.id}<br><b>Público:</b> ${p.gender}</p>${actions}`;
+ document.getElementById('modal').classList.add('open');
+}
+function updateColorSizes(id){const p=products.find(x=>x.id===id),color=document.getElementById('color').value,stockMap=p.stockByVariant[normalizeColor(color)]||{};const sizes=Object.keys(stockMap).filter(k=>stockMap[k]>0);document.getElementById('size').innerHTML=sizes.map(s=>'<option value="'+s+'">'+s+' · '+stockMap[s]+' disponible(s)</option>').join('');const colorInfo=Array.isArray(p.colors)?p.colors.find(c=>normalizeColor(c.name)===normalizeColor(color)):null;const img=document.querySelector('#detail>img');if(img&&colorInfo&&colorInfo.image)img.src=colorInfo.image;updateQtyLimit(id)}
+function updateQtyLimit(id){const p=products.find(x=>x.id===id),size=document.getElementById('size').value,colorEl=document.getElementById('color'),color=colorEl?colorEl.value:'',max=colorEl?(p.stockByVariant[normalizeColor(color)]||{})[normalizeSize(size)]||1:p.stockBySize[normalizeSize(size)]||1,qty=document.getElementById('qty');qty.max=max;if(Number(qty.value)>max)qty.value=max}
 function closeModal(){document.getElementById('modal').classList.remove('open')}
-function order(id,fromModal=false){const p=products.find(x=>x.id===id);if(!inventoryReady||!p||p.status!=='Disponible'){alert('No podemos confirmar existencias para esta prenda en este momento.');return;}const size=fromModal?document.getElementById('size').value:'por confirmar';const qty=fromModal?Math.max(1,Number(document.getElementById('qty').value)||1):1;if(fromModal){const available=p.stockBySize[normalizeSize(size)]||0;if(qty>available){alert('Solo hay '+available+' unidad(es) disponibles en esa talla.');return;}}const msg=`Hola, Petit Amor ♡ Estoy interesada en:
-${p.name} (${p.id})
-Talla: ${size}
-Cantidad: ${qty}
-Precio: ${money(p.price)}
-¿Me confirman disponibilidad?`;window.open('https://wa.me/'+whatsapp+'?text='+encodeURIComponent(msg),'_blank')}
+function order(id,fromModal=false){const p=products.find(x=>x.id===id);if(!inventoryReady||!p||p.status!=='Disponible'){alert('No podemos confirmar existencias para esta prenda en este momento.');return;}const colorEl=fromModal?document.getElementById('color'):null,color=colorEl?colorEl.value:'',size=fromModal?document.getElementById('size').value:'por confirmar',qty=fromModal?Math.max(1,Number(document.getElementById('qty').value)||1):1;if(fromModal){const available=colorEl?(p.stockByVariant[normalizeColor(color)]||{})[normalizeSize(size)]||0:p.stockBySize[normalizeSize(size)]||0;if(qty>available){alert('Solo hay '+available+' unidad(es) disponibles en esa variante.');return;}}const msg='Hola, Petit Amor ♡ Estoy interesada en:\n'+p.name+' ('+p.id+')\n'+(color?'Color: '+color+'\n':'')+'Talla: '+size+'\nCantidad: '+qty+'\nPrecio: '+money(p.price)+'\n¿Me confirman disponibilidad?';window.open('https://wa.me/'+whatsapp+'?text='+encodeURIComponent(msg),'_blank')}
 function contactWhatsApp(){window.open('https://wa.me/'+whatsapp+'?text='+encodeURIComponent('Hola, Petit Amor. Quisiera conocer la colección.'),'_blank')}
 loadProducts();
 </script></body></html>
